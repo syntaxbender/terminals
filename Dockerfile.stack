@@ -1,5 +1,5 @@
 # Local builds only. Base revision d8532cf matches the fork point.
-FROM ghcr.io/open-webui/terminals:0.5.2@sha256:400ccaf3885e0e92a1c63e0b6738400370f4c6b1446db45e14168af9fceb5294
+FROM ghcr.io/open-webui/terminals@sha256:400ccaf3885e0e92a1c63e0b6738400370f4c6b1446db45e14168af9fceb5294
 COPY machines/backends/docker.py /app/machines/backends/docker.py
 COPY tests/ /app/tests/
 USER 1000:1000
