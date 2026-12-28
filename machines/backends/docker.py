@@ -34,6 +34,13 @@ log = logging.getLogger(__name__)
 _QUIET_LOG_LEVELS = {"WARNING", "ERROR", "CRITICAL"}
 
 
+def _network_names(spec: dict | None, workload_name: str) -> list[str]:
+    profile = resolve_network_profile(spec, "docker")
+    configured = profile.get("docker_network", settings.docker_network)
+    # The stack pre-creates these bridges via its restricted engine API.
+    return [name.strip().replace("{workload}", workload_name) for name in configured.split(",") if name.strip()]
+
+
 class DockerBackend(Backend):
     """Manage machines as Docker containers."""
 
@@ -69,7 +76,6 @@ class DockerBackend(Backend):
         context_id: str = DEFAULT_CONTEXT_ID,
         spec: dict | None = None,
     ) -> dict:
-        profile = resolve_network_profile(spec, "docker")
         docker = await self._get_docker()
         api_key = secrets.token_urlsafe(24)
         context_id = normalize_context_id(context_id)
@@ -81,8 +87,7 @@ class DockerBackend(Backend):
         s = spec or {}
 
         image = s.get("image", settings.image)
-        network = profile.get("docker_network", settings.docker_network)
-        networks = [name.strip() for name in network.split(",") if name.strip()]
+        networks = _network_names(spec, workload_name)
         network_name = None
         if len(networks) == 1:
             network_name = networks[0]
@@ -267,12 +272,10 @@ class DockerBackend(Backend):
         if network_mode in ("default", "bridge", ""):
             # Podman's compatibility API can report bridge for a named network.
             # Only trust membership in a network configured for this template.
-            profile = resolve_network_profile(spec, "docker")
-            configured = profile.get("docker_network", settings.docker_network)
             networks = network_settings.get("Networks") or {}
             named = any(
                 name in networks
-                for name in map(str.strip, configured.split(","))
+                for name in _network_names(spec, workload_name)
                 if name not in ("default", "bridge", "host", "none", "") and not name.startswith("container:")
             )
         if named:

@@ -38,6 +38,11 @@ class DockerRoutingTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(network=network):
                 self.assertEqual(await self.address("bridge", [network, "podman"], network), ("engine", 8000))
 
+    async def test_worker_specific_networks(self):
+        for network, host in (("net-worker-1", "worker-1"), ("net-worker-2", "engine")):
+            result = await self.address("bridge", [network], "net-{workload}")
+            self.assertEqual(result, (host, 8000))
+
     async def test_configured_pool_and_network_profile(self):
         self.assertEqual(await self.address("bridge", ["b"], "a, b"), ("worker-1", 8000))
         with patch.object(settings, "network_profiles", {"lab": {"docker_network": "lab1, lab2"}}):
