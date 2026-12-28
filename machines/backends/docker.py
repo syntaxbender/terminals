@@ -214,7 +214,7 @@ class DockerBackend(Backend):
         if container is None:
             raise RuntimeError(f"Failed to provision or adopt container {workload_name}")
 
-        result = await self._extract_instance_info(container, workload_name, api_key)
+        result = await self._extract_instance_info(container, workload_name, api_key, spec)
         try:
             await self._wait_until_ready(result)
         except ProvisioningError:
@@ -254,22 +254,32 @@ class DockerBackend(Backend):
         container,
         workload_name: str,
         api_key: str,
+        spec: dict | None = None,
     ) -> dict:
         """Read container metadata and return the instance info dict."""
         info = await container.show()
 
         # When using a custom Docker network, containers can reach each other
         # by name.  Otherwise, use the published port on the Docker host.
-        network_mode = info.get("HostConfig", {}).get("NetworkMode", "default")
-        if network_mode not in ("default", "bridge", "host", "none", ""):
+        network_mode = (info.get("HostConfig") or {}).get("NetworkMode") or "default"
+        network_settings = info.get("NetworkSettings") or {}
+        named = network_mode not in ("default", "bridge", "host", "none", "")
+        if network_mode in ("default", "bridge", ""):
+            # Podman's compatibility API can report bridge for a named network.
+            # Only trust membership in a network configured for this template.
+            profile = resolve_network_profile(spec, "docker")
+            configured = profile.get("docker_network", settings.docker_network)
+            networks = network_settings.get("Networks") or {}
+            named = any(
+                name in networks
+                for name in map(str.strip, configured.split(","))
+                if name not in ("default", "bridge", "host", "none", "") and not name.startswith("container:")
+            )
+        if named:
             host = workload_name
             port = 8000
         else:
-            port_bindings = (
-                info.get("NetworkSettings", {})
-                .get("Ports", {})
-                .get("8000/tcp", [])
-            )
+            port_bindings = (network_settings.get("Ports") or {}).get("8000/tcp")
             if port_bindings:
                 port = int(port_bindings[0]["HostPort"])
             else:
@@ -337,7 +347,7 @@ class DockerBackend(Backend):
                 except TemplateNotFoundError:
                     log.warning("Skipping container %s with unknown template %s", name, template_id)
                     continue
-            instance_info = await self._extract_instance_info(container, name, api_key)
+            instance_info = await self._extract_instance_info(container, name, api_key, adopted_specs[template_id])
             self._instances[key] = instance_info
             self._specs[key] = adopted_specs[template_id]
             self._instances[key].update(template_id=template_id, context_id=context_id)
