@@ -2,5 +2,6 @@
 FROM ghcr.io/open-webui/terminals@sha256:400ccaf3885e0e92a1c63e0b6738400370f4c6b1446db45e14168af9fceb5294
 COPY machines/backends/docker.py /app/machines/backends/docker.py
 COPY tests/ /app/tests/
+ENV HOME=/app/data
 USER 1000:1000
-RUN python -m unittest discover -s /app/tests
+RUN HOME=/tmp python -m unittest discover -s /app/tests
